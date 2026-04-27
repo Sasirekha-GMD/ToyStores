@@ -1064,7 +1064,7 @@ const initializeSchema = async () => {
     await client.query(migrationQuery);
 
     // Step 20: Seeding testing products
-    console.log('[Schema] Step 20: Seeding testing products...');
+    console.log('[Schema] Step 20: Cleaning up old seeded products...');
     const targetUuids = [
       '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003',
       '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000010',
@@ -1090,117 +1090,19 @@ const initializeSchema = async () => {
       await client.query('DELETE FROM products WHERE id = $1 OR product_id::text = $2', [tid, uid]);
     }
 
-    // Parent Products
-    // Parent Products - Universal seeding across all categories
+    console.log('[Schema] Seed logic disabled. Starts clean.');
+    /* 
+    // SEEDING DISABLED 
     await client.query(`
-      INSERT INTO products (id, title, description, price, stock_quantity, category, product_id)
-      VALUES 
-        ('SOFT001', 'Teddy Bear', 'A lovable classic brown teddy bear with an adorable smile.', 2499.00, 50, 'Soft Toys', '00000000-0000-0000-0000-000000000001'),
-        ('SOFT002', 'Rabbit Plush', 'Cute rabbit plush with long floppy ears.', 1999.00, 50, 'Soft Toys', '00000000-0000-0000-0000-000000000002'),
-        ('SOFT003', 'Dinosaur Toy', 'Colorful dinosaur plush for fun playtime.', 2799.00, 50, 'Soft Toys', '00000000-0000-0000-0000-000000000003'),
-        ('SOFT004', 'Elephant Soft Toy', 'Adorable elephant plush with soft finish.', 2199.00, 50, 'Soft Toys', '00000000-0000-0000-0000-000000000004'),
-        ('SOFT007', 'Panda Plush', 'Soft panda plush with a cute black and white look.', 2099.00, 50, 'Soft Toys', '00000000-0000-0000-0000-000000000007'),
-        ('SOFT010', 'Penguin Plush', 'Cute penguin plush with a soft rounded body.', 1899.00, 50, 'Soft Toys', '00000000-0000-0000-0000-000000000010'),
-        ('EDU001', 'Math Learning Blocks', 'Colorful math blocks for fun number learning.', 1500.00, 50, 'Educational Toys', '00000000-0000-0001-0000-000000000001'),
-        ('EDU002', 'Alphabet Wall Chart', 'Sing along and learn the alphabet in no time.', 800.00, 100, 'Educational Toys', '00000000-0000-0001-0000-000000000002'),
-        ('ELE001', 'RC Racing Car', 'High-speed remote control car with sleek design.', 4500.00, 20, 'Electronic Toys', '00000000-0000-0002-0000-000000000001'),
-        ('ELE002', 'Mini Drone', 'Compact drone for beginners with built-in camera.', 5500.00, 15, 'Electronic Toys', '00000000-0000-0002-0000-000000000002'),
-        ('WOD001', 'Wooden Alphabet Blocks', 'Classic wooden blocks for early learning.', 1200.00, 40, 'Wooden Toys', '00000000-0000-0003-0000-000000000001'),
-        ('WOD002', 'Wooden Puzzle Box', 'Solve the shapes to open the magic box.', 950.00, 60, 'Wooden Toys', '00000000-0000-0003-0000-000000000002')
-      ON CONFLICT (product_id) DO UPDATE SET 
-        id = EXCLUDED.id, 
-        title = EXCLUDED.title, 
-        price = EXCLUDED.price,
-        image_urls = EXCLUDED.image_urls
+      INSERT INTO products ...
     `);
+    */
 
-    // Seed image_urls directly into products table for seeded products
-    const seedImageUpdates = [
-      { id: 'SOFT001', urls: ['/uploads/products/blue_teddy.png', '/uploads/products/red_teddy.png'] },
-      { id: 'SOFT002', urls: ['/images/rabbit_plush.png'] },
-      { id: 'SOFT003', urls: ['https://www.hamleys.in/images/hamleys/img/t_image/1200x1200/m_product/images/600x800/DINO4.jpg'] },
-      { id: 'SOFT004', urls: ['/uploads/products/blue_elephant.png', '/uploads/products/red_elephant.png'] },
-      { id: 'SOFT007', urls: ['https://rukminim2.flixcart.com/image/850/1000/kp3tde80/stuffed-toy/b/w/s/panda-plush-toy-30cm-aukfa-original-imag3bnkq3fmh4yz.jpeg'] },
-      { id: 'SOFT010', urls: ['/images/soft-toy-placeholder.png'] },
-      { id: 'EDU001', urls: ['/images/edu-toy-placeholder.png'] },
-      { id: 'EDU002', urls: ['/images/alphabet_wall_chart.png'] },
-      { id: 'ELE001', urls: ['/images/rc_car.png'] },
-      { id: 'ELE002', urls: ['/images/elec-toy-placeholder.png'] },
-      { id: 'WOD001', urls: ['/images/elec-toy-placeholder.png'] },
-      { id: 'WOD002', urls: ['/images/elec-toy-placeholder.png'] },
-    ];
-
-    for (const { id, urls } of seedImageUpdates) {
-      await client.query(
-        'UPDATE products SET image_urls = $1 WHERE id = $2',
-        [urls, id]
-      );
-    }
-
-    //  Ensure product_variants has a unique constraint on SKU for robust seeding
-    await client.query(`
-      DO $$
-      BEGIN
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_constraint WHERE conname = 'product_variants_sku_key'
-        ) THEN
-          ALTER TABLE product_variants ADD CONSTRAINT product_variants_sku_key UNIQUE (sku);
-        END IF;
-      END $$;
-    `);
-
-    // Ensure ALL products have at least two color variants (Blue and Red)
-    // We use CONCAT(id, '-BLUE') and CONCAT(id, '-RED') for ALL products
-    await client.query(`
-      INSERT INTO product_variants (product_id, variant_name, variant_value, color_hex, price, stock_quantity, sku)
-      SELECT product_id, 'Color', 'Default Blue', '#3B82F6', COALESCE(price, 0), CASE WHEN stock_quantity = 0 THEN 25 ELSE stock_quantity END, CONCAT(id, '-BLUE')
-      FROM products
-      ON CONFLICT (sku) DO UPDATE SET variant_name = 'Color', color_hex = EXCLUDED.color_hex, stock_quantity = EXCLUDED.stock_quantity;
-    `);
-
-    await client.query(`
-      INSERT INTO product_variants (product_id, variant_name, variant_value, color_hex, price, stock_quantity, sku)
-      SELECT product_id, 'Color', 'Classic Red', '#EF4444', COALESCE(price, 0), CASE WHEN stock_quantity = 0 THEN 15 ELSE stock_quantity END, CONCAT(id, '-RED')
-      FROM products
-      ON CONFLICT (sku) DO UPDATE SET variant_name = 'Color', color_hex = EXCLUDED.color_hex, stock_quantity = EXCLUDED.stock_quantity;
-    `);
-
-    // CLEANUP: Remove any images with incorrect variant_references (like -BROWN, -WHITE, -MIX)
-    // and replace them with correct ones using -BLUE and -RED
-    await client.query(`
-      DELETE FROM product_images WHERE variant_reference IS NOT NULL 
-      AND variant_reference NOT LIKE '%-BLUE' 
-      AND variant_reference NOT LIKE '%-RED';
-    `);
-
-    // Ensure images are mapped to these variants for ALL products
-    // We map the first image in gallery to -BLUE and second to -RED
-    await client.query(`
-      INSERT INTO product_images (product_id, image_url, is_primary, variant_reference)
-      SELECT p.product_id, p.image_urls[1], false, CONCAT(p.id, '-BLUE')
-      FROM products p
-      WHERE p.image_urls IS NOT NULL AND array_length(p.image_urls, 1) >= 1
+    /*
+     for (const { id, urls } of seedImageUpdates) {
+...
       ON CONFLICT DO NOTHING;
-    `);
-
-    await client.query(`
-      INSERT INTO product_images (product_id, image_url, is_primary, variant_reference)
-      SELECT p.product_id, COALESCE(p.image_urls[2], p.image_urls[1]), false, CONCAT(p.id, '-RED')
-      FROM products p
-      WHERE p.image_urls IS NOT NULL AND array_length(p.image_urls, 1) >= 1
-      ON CONFLICT DO NOTHING;
-    `);
-
-    // Specific overrides for key products with high-quality images
-    await client.query(`
-      INSERT INTO product_images (product_id, image_url, is_primary, variant_reference)
-      VALUES 
-        ('00000000-0000-0000-0000-000000000001', '/uploads/products/blue_teddy.png', false, 'SOFT001-BLUE'),
-        ('00000000-0000-0000-0000-000000000001', '/uploads/products/red_teddy.png', false, 'SOFT001-RED'),
-        ('00000000-0000-0000-0000-000000000004', '/uploads/products/blue_elephant.png', false, 'SOFT004-BLUE'),
-        ('00000000-0000-0000-0000-000000000004', '/uploads/products/red_elephant.png', false, 'SOFT004-RED')
-      ON CONFLICT DO NOTHING;
-    `);
+    */
 
     console.log('Schema initialization and seeding completed.');
   } catch (err) {
@@ -2575,7 +2477,7 @@ app.put('/api/auth/seller/profile/:id', async (req, res) => {
 
 // ADD PRODUCT
 app.post('/api/products', async (req, res) => {
-  const { admin_id, seller_id, title, description, price, stock_quantity, category, image_urls, variants, additional_images } = req.body;
+  const { admin_id, seller_id, title, description, price, stock_quantity, category, image_urls, variants, additional_images, mrp, sku, brand, age_group, material, featured, is_active } = req.body;
 
   const cleanUrls = (() => {
     let urls = [];
@@ -2598,9 +2500,9 @@ app.post('/api/products', async (req, res) => {
     const result = await client.query(
       `
             INSERT INTO products (
-                id, seller_id, admin_id, title, description, price, stock_quantity, category, image_urls
+                id, seller_id, admin_id, title, description, price, stock_quantity, category, image_urls, mrp, sku, brand, age_group, material, featured, is_active
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
             RETURNING *
             `,
       [
@@ -2613,6 +2515,13 @@ app.post('/api/products', async (req, res) => {
         stock_quantity || 0,
         category,
         cleanUrls,
+        mrp || 0,
+        sku || '',
+        brand || '',
+        age_group || '',
+        material || '',
+        featured || false,
+        is_active !== undefined ? is_active : true
       ]
     );
 
@@ -2772,6 +2681,13 @@ app.put('/api/products/:id', async (req, res) => {
     image_urls,
     variants,
     additional_images,
+    mrp,
+    sku,
+    brand,
+    age_group,
+    material,
+    featured,
+    is_active
   } = req.body;
 
   const cleanUrls = (() => {
@@ -2802,11 +2718,11 @@ app.put('/api/products/:id', async (req, res) => {
     const result = await client.query(
       `
       UPDATE products
-      SET title = $1, description = $2, price = $3, stock_quantity = $4, category = $5, image_urls = $6, updated_at = CURRENT_TIMESTAMP
-      WHERE id = $7
+      SET title = $1, description = $2, price = $3, stock_quantity = $4, category = $5, image_urls = $6, mrp = $7, sku = $8, brand = $9, age_group = $10, material = $11, featured = $12, is_active = $13, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $14
       RETURNING *
       `,
-      [title, description, price, stock_quantity, category, cleanUrls, normalizedId]
+      [title, description, price, stock_quantity, category, cleanUrls, mrp || 0, sku || '', brand || '', age_group || '', material || '', featured || false, is_active !== undefined ? is_active : true, normalizedId]
     );
 
     if (result.rows.length === 0) {
